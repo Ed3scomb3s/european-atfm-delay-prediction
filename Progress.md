@@ -45,6 +45,15 @@ Every work session adds at least one entry. Use the template below verbatim — 
 
 <!-- Newest entries go directly below this line. -->
 
+### 2026-04-13 — Phase 2 — Airport selection and master calendar
+
+- **Status:** done
+- **What I did:** Added a CC0 OurAirports downloader (`@src/download_ourairports.py`) so we have a reproducible source of lat/lon/IATA/ISO-country metadata. Wrote `@src/build_airport_list.py` which concatenates the 2022-2024 yearly traffic CSVs (343 698 rows across 334 airports), ranks by `FLT_ARR_1 + FLT_DEP_1` summed over the training window, takes the top 40, joins OurAirports on ICAO (`ident` column), and builds the master calendar grid via `pd.MultiIndex.from_product` — no Python loops. Fail-loud guards wired in for (a) duplicate ICAO matches in OurAirports, (b) any NaN lat/lon after the join, (c) top-10 ICAO regression against the Phase-1-verified sanity list, and (d) the dtype/shape/sort contract on the calendar.
+- **Files touched:** @src/download_ourairports.py, @src/build_airport_list.py, @data/raw/ourairports/airports.csv, @data/raw/SOURCES.md, @data/processed/airport_list.csv, @data/interim/calendar.parquet
+- **Verifications passed:** all three Phase 2 checks — (1) `airport_list.csv` has exactly 40 rows, zero NaN on `lat`/`lon`/`iata`/`country`; (2) `calendar.parquet` has 59 680 rows = 40 × 1492 days, columns exactly `['airport','date']`, `date` dtype `datetime64[ns]`, sorted by (airport, date), 1 492 rows per airport; (3) top-10 by movements matches the expected sequence `LTFM EHAM LFPG EGLL EDDF LEMD LEBL EDDM LIRF EGKK` exactly. Bottom of the top-40 is EGGW/EDDK/LKPR/EDDH/EGPH — all plausible mid-sized European hubs.
+- **Next:** Phase 3.1 — clean the EUROCONTROL delay data into `data/interim/l1_clean.parquet`, then build the lag / rolling / calendar features for `data/processed/l1_features.parquet`.
+- **Notes / blockers:** Two things worth recording. (1) `pd.date_range(..., freq='D')` returns `datetime64[s]` on pandas 2.x out of the box — not `datetime64[ns]`. First build-script run failed the dtype guard on this, fixed with an explicit `.astype('datetime64[ns]')` on the index before passing it into `MultiIndex.from_product`. Future scripts that build date grids should cast explicitly rather than relying on the default. (2) The scaffold in §0.1 of `@PROJECT_PLAN.md` never listed a Phase 2 script stub, so `build_airport_list.py` is a new file not in the original scaffold — logged here so the reader knows it was an intentional addition, not scope creep. OurAirports is the only new external dependency.
+
 ### 2026-04-13 — Phase 1 — Corrected: yearly CSVs replace XLSX bulk downloads
 
 - **Status:** done (supersedes the earlier Phase 1 XLSX entry below)

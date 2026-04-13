@@ -103,6 +103,20 @@ Top-10 by traffic (for sanity cross-check in Phase 2.1): `LTFM EHAM LFPG EGLL ED
 
 ---
 
+## OurAirports — airport metadata reference (lat/lon, IATA, ISO country)
+
+- **Source site:** <https://ourairports.com/data/> (GitHub Pages mirror: `https://davidmegginson.github.io/ourairports-data/`)
+- **Dataset:** `airports.csv` — ~85 k airports worldwide, 19 columns, CC0 public domain
+- **Purpose:** external join on ICAO to attach `iata_code`, `name`, `iso_country`, `latitude_deg`, `longitude_deg` to the top-40 airports selected from EUROCONTROL traffic data (Phase 2.1). EUROCONTROL CSVs do **not** carry lat/lon, so a reference source is required.
+- **Download method:** scripted via `@src/download_ourairports.py` (idempotent: skips if the file is already on disk)
+- **URL:** `https://davidmegginson.github.io/ourairports-data/airports.csv`
+- **Saved to:** `data/raw/ourairports/airports.csv`
+- **Downloaded:** 2026-04-13 (~12.6 MB, 85 130 rows)
+- **Columns used in join:** `ident` (== ICAO for European airports), `iata_code`, `name`, `iso_country`, `latitude_deg`, `longitude_deg`
+- **Join verification (Phase 2.1):** all 40 top-traffic ICAOs matched uniquely on `ident`, zero NaN lat/lon after the left-join. `@src/build_airport_list.py` fails loud on any duplicate match or NaN geo-coordinate.
+
+---
+
 ## Meteostat — daily weather per airport
 
 - **Source:** Meteostat Python API (`Daily(Point(lat, lon, alt), start, end).fetch()`)
