@@ -16,3 +16,8 @@ TEST_END    = dt.date(2026, 1, 31)   # latest OPDI v0.0.2 month (Jan 2026)
 
 N_AIRPORTS = 40   # target between 30 and 50 — pick once, document
 SEED = 42
+
+# Populated by src/assemble_master.py on its first run — do not hand-edit.
+# On reruns the script recomputes the threshold from the training window and
+# asserts it matches this constant to 1e-9 (regression guard).
+Y_TARGET_HIGH_THRESHOLD = 161.25
