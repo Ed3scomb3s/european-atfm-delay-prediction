@@ -119,12 +119,69 @@ Top-10 by traffic (for sanity cross-check in Phase 2.1): `LTFM EHAM LFPG EGLL ED
 
 ## Meteostat — daily weather per airport
 
-- **Source:** Meteostat Python API (`Daily(Point(lat, lon, alt), start, end).fetch()`)
-- **Window:** 2022-01-01 → TEST_END (from `config.py`)
-- **Download method:** scripted (API — no download page); deferred until after Phase 2.1 when the airport list exists
-- **Saved to:** `data/raw/meteostat/{ICAO}.parquet`
-- **Script:** `@src/download_weather.py`
+- **Source:** Meteostat Python API (v2.1.4, `pip install meteostat`)
+- **Window:** 2022-01-01 → TEST_END = 2026-01-31 (1492 days)
+- **Download method:** scripted via `@src/download_weather.py` (idempotent: trust cached parquets)
+- **Saved to:** `data/raw/meteostat/{ICAO}.parquet` + `_station_map.csv`
+- **Parameters requested (5):** `TEMP` (daily mean °C), `PRCP` (daily total mm), `WSPD` (daily mean km/h), `PRES` (MSL hPa), `RHUM` (%)
 
-| Run date | N airports fetched | Notes |
+| Run date | N airports | Notes |
 |---|---|---|
-| _(pending — Phase 4)_ | | |
+| 2026-04-13 | 40 | All top-40 airports. 11/40 at 100% effective coverage, 29/40 at 85–100%. Median station distance 1.6 km, max 35 km (LTFM → Istanbul/Ataturk fallback). |
+
+### ⚠️ Meteostat 2.x API deviation from PROJECT_PLAN.md §1.3 / §4.1
+
+The plan says: `Daily(Point(lat, lon, alt), start, end).fetch()`. That is the **Meteostat 1.x** API. The 2.x library (which is what is installed) replaces it with a functional API whose entry point is `meteostat.daily(station, start, end, parameters=..., providers=...)`. Crucially, **`Point(lat, lon)` only works with geo-location forecast providers, NOT the historical DAILY provider** — probing with `Point` against the DAILY provider silently returns an empty `TimeSeries` with the warning `Weather station with ID "$0001" could not be found`.
+
+The correct path is:
+
+1. `stations.nearby(Point(lat, lon, 0), radius, limit) -> DataFrame` of candidate stations ordered by distance
+2. `daily(station_id_str, start, end, parameters=[...]).fetch() -> DataFrame` indexed by date
+
+`@src/download_weather.py` uses this path and caches the result per ICAO.
+
+### Parameter availability audit (2026-04-13, 5 candidate stations × 40 airports)
+
+The **5 parameters listed above are universally available at ≥85%** effective coverage on every top-40 airport's closest valid station. The following Meteostat parameters were probed and **excluded** from the L2 feature set:
+
+| Parameter | Why excluded |
+|---|---|
+| `vsby` (visibility) | Not supported by any DAILY-granularity provider in meteostat 2.x — the request raises `Tried to request data for unsupported parameter(s): vsby`. |
+| `snow` (snow depth) | Same as vsby — unsupported by DAILY provider. |
+| `wpgt` (peak wind gust) | Available at most airports at 98–100%, but **0% at LTFM and LEPA**. Including it would force NaN-fill for two airports; user chose (Phase 4.0 decision) to drop `wpgt` and use `wspd` (daily mean) as the sole wind feature. |
+| `tsun` (sunshine duration) | 0% at LTFM and LEPA, 79–85% elsewhere — same problem as `wpgt`. Excluded. |
+| `cldc` (cloud cover oktas) | 0% at LTFM and LEPA, ~85% elsewhere. Excluded; `rhum` plays the plan's "visibility proxy via humidity" role instead. |
+
+### Station selection algorithm
+
+`probe_best_station()` scores candidates by **minimum effective coverage** = `(rows_present - NaN_per_param) / EXPECTED_ROWS`, taken over the 5 required parameters. A candidate is *valid* iff `min_effective_coverage ≥ 0.85` (a 5-point safety margin above the plan's 80% floor). Among valid candidates, the **closest by distance** wins — local weather matters.
+
+Two classes of candidate are weeded out by the coverage check:
+
+1. **Synthetic stations with sparse row coverage.** e.g. `LEMM0` at LEMD is only 1.2 km away and shows 99.8% per-row completeness — but it only returns **1222 / 1492** rows in the window, so its effective coverage is ~82%. The logic correctly steps to `08221` (Madrid / Barajas, 5.2 km, 99.6% effective on prcp).
+2. **Stations with one sparse parameter.** e.g. `07157` (CDG's own station, 1.7 km) returns 1492 rows but only 56.9% populated on `prcp`. The logic correctly steps to `07149` (Paris-Orly, 32.7 km, 100% on all 5 params). For LFPG this means LFPG shares a station with LFPO — regionally coherent at that distance and strictly better than forward-filling 43% of `prcp` rows.
+
+### Notable station assignments (2026-04-13 run)
+
+| ICAO | Station | Distance | Notes |
+|---|---|---|---|
+| LTFM | 17060 Istanbul / Ataturk | 35.0 km | Only fallback (no station at the new Istanbul airport). User-approved in Phase 4.0. Effective coverage 88.5%. |
+| LFPG | 07149 Paris-Orly | 32.7 km | CDG's own station `07157` had 56.9% prcp coverage. Orly was the closest valid alternative. Also the station used for LFPO. |
+| LOWW | 11035 Wien / Hohe Warte | 21.6 km | Vienna/Schwechat's own station had 68.4% prcp. Hohe Warte is the historic Vienna station and has near-100% coverage. |
+| LEMD | 08221 Madrid / Barajas | 5.2 km | Closest station `LEMM0` at 1.2 km had sparse row coverage (1222/1492). `08221` is the actual WMO station at Madrid Barajas. |
+| ENGM | 01466 Kjeller Ap | 25.0 km | Oslo-Gardermoen's own station had sparse rows; Kjeller is the next-closest valid one. |
+
+### L2 feature contract (produced by `@src/build_l2_weather.py`)
+
+`@data/processed/l2_features.parquet` — 59 680 rows × 8 cols, keyed on (airport, date):
+
+| Column | Source | Units |
+|---|---|---|
+| `airport` | airport_list | ICAO |
+| `date` | calendar | `datetime64[ns]` |
+| `temp_mean_c` | meteostat `temp` | °C |
+| `precip_mm` | meteostat `prcp` | mm (daily total) |
+| `wind_speed_mean_kmh` | meteostat `wspd` | km/h (daily mean — **not** daily max; plan's `wind_speed_max` is unavailable in Meteostat DAILY) |
+| `pressure_hpa` | meteostat `pres` | hPa (MSL) |
+| `humidity_pct` | meteostat `rhum` | 0–100 (acts as visibility proxy per plan §4.2) |
+| `weather_imputed` | flag | `True` iff any feature on this row was forward-filled from a run ≤ 5 consecutive NaN days |
