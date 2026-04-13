@@ -12,7 +12,7 @@ TABLES = ROOT / "reports" / "tables"
 TRAIN_START = dt.date(2022, 1, 1)
 TRAIN_END   = dt.date(2024, 12, 31)
 TEST_START  = dt.date(2025, 1, 1)
-TEST_END    = dt.date(2025, 12, 31)   # adjust to latest available
+TEST_END    = dt.date(2026, 1, 31)   # latest OPDI v0.0.2 month (Jan 2026)
 
 N_AIRPORTS = 40   # target between 30 and 50 — pick once, document
 SEED = 42

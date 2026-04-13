@@ -1,0 +1,116 @@
+# Raw data sources
+
+> One-page manifest of every dataset in `data/raw/`. Every file must have a row here: where it came from, when it was downloaded, and (for manual downloads) the exact filename saved to disk. Required by §1.0 of `@PROJECT_PLAN.md` and the reproducibility rule in Phase 1.
+
+---
+
+## EUROCONTROL ANS Performance — daily airport traffic & ATFM delay
+
+- **Source site:** <https://ansperformance.eu/data/> (EUROCONTROL Performance Review Unit)
+- **Datasets needed:**
+  - Airport Traffic — daily IFR arrivals/departures per airport (APT-FLT)
+  - Airport Arrival ATFM Delay — daily arrival ATFM delay minutes per airport (APT-DLY, raw / non-post-ops-adjusted)
+- **Window on disk:** 2022 .. 2026 (yearly files; the 2026 file is partial — traffic through Jan 31 2026, delay through Feb 28 2026). Downstream scripts filter to `TRAIN_START..TEST_END` from `@src/config.py`.
+- **Download method:** scripted via `@src/download_eurocontrol.py` (idempotent: skips files already on disk). Reproducible from a clean clone.
+- **Saved to:** `data/raw/eurocontrol/`
+
+### Files on disk
+
+| Filename | Original URL | Downloaded | Size | Notes |
+|---|---|---|---|---|
+| `airport_traffic_2022.csv` | `https://www.eurocontrol.int/performance/data/download/csv/airport_traffic_2022.csv` | 2026-04-13 | 6.88 MB | UTF-8, 13 cols |
+| `airport_traffic_2023.csv` | same pattern | 2026-04-13 | 6.89 MB | UTF-8, 13 cols |
+| `airport_traffic_2024.csv` | same pattern | 2026-04-13 | 6.98 MB | UTF-8, 13 cols |
+| `airport_traffic_2025.csv` | same pattern | 2026-04-13 | 7.03 MB | UTF-8, 13 cols |
+| `airport_traffic_2026.csv` | same pattern | 2026-04-13 | 0.58 MB | UTF-8, partial (through 2026-01-31) |
+| `apt_dly_2022.csv.bz2` | `https://www.eurocontrol.int/performance/data/download/csv/apt_dly_2022.csv.bz2` | 2026-04-13 | 0.37 MB | UTF-8, 28 cols |
+| `apt_dly_2023.csv.bz2` | same pattern | 2026-04-13 | 0.45 MB | UTF-8, 28 cols |
+| `apt_dly_2024.csv.bz2` | same pattern | 2026-04-13 | 0.46 MB | UTF-8, 28 cols |
+| `apt_dly_2025.csv.bz2` | same pattern | 2026-04-13 | 0.46 MB | **Latin-1**, 28 cols |
+| `apt_dly_2026.csv.bz2` | same pattern | 2026-04-13 | 0.07 MB | **Latin-1**, 28 cols, partial (through 2026-02-28) |
+
+**Total**: 10 files, ≈ 29.5 MB. The legacy XLSX bulk downloads (`Airport_Traffic.xlsx`, `Airport_Arrival_ATFM_Delay.xlsx`) were trialled and then deleted — yearly CSVs are strictly sufficient for the top-40 airports and ~200 MB smaller.
+
+### Schema — Airport Traffic CSVs (13 cols)
+
+`YEAR, MONTH_NUM, MONTH_MON, FLT_DATE, APT_ICAO, APT_NAME, STATE_NAME, FLT_DEP_1, FLT_ARR_1, FLT_TOT_1, FLT_DEP_IFR_2, FLT_ARR_IFR_2, FLT_TOT_IFR_2`
+
+Plan → column mapping: `date = FLT_DATE`, `airport = APT_ICAO`, `arrivals_count = FLT_ARR_1`, `departures_count = FLT_DEP_1`.
+
+### Schema — Airport Arrival ATFM Delay CSVs (28 cols)
+
+Same 7 key cols, plus `FLT_ARR_1`, the target `DLY_APT_ARR_1`, 15 per-cause breakdown cols `DLY_APT_ARR_{A,C,D,E,G,I,M,N,O,P,R,S,T,V,W}_1`, `DLY_APT_ARR_NA_1`, `FLT_ARR_1_DLY`, `FLT_ARR_1_DLY_15`, `ATFM_VERSION`.
+
+Plan target: `arrival_atfm_delay_minutes = DLY_APT_ARR_1`.
+
+### ⚠️ Reading gotchas for downstream L1 script
+
+1. **Mixed encodings in the legacy delay files.** 2022–2024 are UTF-8, 2025–2026 are Latin-1. Traffic files are all UTF-8. The reader must try UTF-8 first and fall back to Latin-1 on `UnicodeDecodeError`. Pattern:
+
+   ```python
+   def load_csv(path, compression=None):
+       for enc in ('utf-8', 'latin-1'):
+           try:
+               return pd.read_csv(path, compression=compression, encoding=enc)
+           except UnicodeDecodeError:
+               continue
+       raise RuntimeError(f"could not decode {path}")
+   ```
+
+2. **FLT_DATE is ISO-8601 Zulu.** Delay files store dates as strings like `'2022-01-01T00:00:00Z'`. Parse with:
+
+   ```python
+   df['FLT_DATE'] = pd.to_datetime(df['FLT_DATE'], utc=True).dt.tz_localize(None).astype('datetime64[ns]')
+   ```
+
+   Traffic CSVs use the same ISO-8601 string format. Without `.tz_localize(None)` the concatenated frame becomes `datetime64[ns, UTC]` and comparisons against tz-naive `pd.Timestamp(...)` will raise.
+
+3. **Null semantics of the delay columns.** `DLY_APT_ARR_1` and all per-cause `DLY_APT_ARR_{A..W}_1` columns are **NaN on airport-days with no ATFM regulation**, not missing data. Verified empirically on the XLSX dump before it was deleted:
+
+   - Null rate drops monotonically with traffic volume — top-10 airports had 42% non-null, rank 200+ only 2.3%.
+   - At EDDF, null-day mean arrivals (574) ≈ non-null-day mean arrivals (604). Nulls aren't bad-data days.
+   - When `DLY_APT_ARR_1` is populated, it tracks `FLT_ARR_1_DLY` exactly: 40,067 rows both positive, 2,452 rows both zero, zero rows in disagreement.
+
+   **Phase 3.1 must `fillna(0)` on all `DLY_APT_ARR_*` and `FLT_ARR_1_DLY*` columns after joining onto the master calendar grid.** A null day = 0 minutes of ATFM-regulated arrival delay, i.e. a valid `y=0` training point.
+
+### Coverage (verified against the deleted XLSX before deletion)
+
+- Airport Traffic: 334 airports, 469,469 rows in the 2022-01-01..2026-01-31 window.
+- Airport ATFM Delay: 290 airports, 410,640 rows in the same window. (XLSX variant had 403 airports; the extra 117 are small regional airports — EDFH/Hahn, EDJA/Memmingen, BIKF/Keflavík, EGFF/Cardiff, EGGP/Liverpool, etc. — **none in our top-40 by traffic**. The 4 CSV-only airports EGAE/EHLE/LDZL/LPMT are also outside the top-40.)
+- **Top-40 airports (ranked by 2022-2024 movements): all 40 present in both files with 1492/1492 days.** Verified value-for-value agreement with the XLSX on EDDF across all 1492 dates (0 mismatches).
+
+Top-10 by traffic (for sanity cross-check in Phase 2.1): `LTFM EHAM LFPG EGLL EDDF LEMD LEBL EDDM LIRF EGKK`.
+
+---
+
+## OPDI — monthly flight list (Parquet)
+
+- **Source site:** <https://opdi.aero/flight-list-data.html>
+- **Dataset:** OPDI flight list **v0.0.2** monthly Parquet files (refreshed Feb 2026)
+- **Window on disk:** 2022-01 .. 2026-01 (49 monthly files, ≈ 1.97 GB total)
+- **Download method:** scripted via `@src/download_opdi.py` (idempotent: skips files already on disk; 3 retries per file)
+- **URL pattern:** `https://www.eurocontrol.int/performance/data/download/OPDI/v002/flight_list/flight_list_YYYYMM.parquet`
+- **Saved to:** `data/raw/opdi/`
+- **Filename pattern:** `flight_list_YYYYMM.parquet`
+- **Required columns verified present (3 samples: 202201, 202401, 202601):** `adep`, `ades`, `first_seen`, `last_seen` — note **lowercase**; plan §1.2 expected ALL-CAPS.
+- **Other columns in the file:** `id`, `icao24`, `flt_id`, `dof`, `adep_p`, `ades_p`, `registration`, `model`, `typecode`, `icao_aircraft_class`, `icao_operator`, `version`, `unix_time` (17 total).
+- **Dtype gotcha for Phase 5:** `first_seen`/`last_seen` are `datetime64[us]` in 2022–2024 files but **`str`** in the 2026-01 file. The L3 aggregation script must `pd.to_datetime(..., errors='coerce')` before using these fields.
+- **Null origin/destination:** ~50% of flights have `adep` or `ades` = `NaN` (flights into/out of non-European airports or masked). Expected; L3 aggregation filters them out.
+
+| Filename pattern | Count on disk | Example URL | Downloaded |
+|---|---|---|---|
+| `flight_list_YYYYMM.parquet` | **49** (202201..202601, no gaps) | <https://www.eurocontrol.int/performance/data/download/OPDI/v002/flight_list/flight_list_202201.parquet> | 2026-04-13 |
+
+---
+
+## Meteostat — daily weather per airport
+
+- **Source:** Meteostat Python API (`Daily(Point(lat, lon, alt), start, end).fetch()`)
+- **Window:** 2022-01-01 → TEST_END (from `config.py`)
+- **Download method:** scripted (API — no download page); deferred until after Phase 2.1 when the airport list exists
+- **Saved to:** `data/raw/meteostat/{ICAO}.parquet`
+- **Script:** `@src/download_weather.py`
+
+| Run date | N airports fetched | Notes |
+|---|---|---|
+| _(pending — Phase 4)_ | | |

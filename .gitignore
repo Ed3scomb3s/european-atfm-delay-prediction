@@ -1,6 +1,9 @@
-data/raw/
+data/raw/*
+!data/raw/SOURCES.md
 data/interim/
 models/
 .venv/
 __pycache__/
 *.ipynb_checkpoints
+.DS_Store
+.claude/
