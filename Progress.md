@@ -45,6 +45,15 @@ Every work session adds at least one entry. Use the template below verbatim — 
 
 <!-- Newest entries go directly below this line. -->
 
+### 2026-04-13 — Phase 0 — Scaffold, Python env, local git, and config.py
+
+- **Status:** done
+- **What I did:** Built the full Phase 0 skeleton in one session: folder scaffold and 11 empty script stubs in `src/`, a Python 3.11 venv installed via `uv sync` (126 packages, lock file generated), a local-only git repo with the literal §0.3 first commit plus a follow-up commit for the scaffold, and `src/config.py` populated with the §0.4 constants (`N_AIRPORTS=40`, `SEED=42`, 2022–2024 train / 2025 test).
+- **Files touched:** @.gitignore, @README.md, @pyproject.toml, @uv.lock, @src/__init__.py, @src/config.py, @src/download_eurocontrol.py, @src/download_opdi.py, @src/download_weather.py, @src/build_l1_history.py, @src/build_l2_weather.py, @src/build_l3_network.py, @src/assemble_master.py, @src/train_models.py, @src/evaluate.py, @src/shap_analysis.py, @src/case_studies.py
+- **Verifications passed:** All three Phase 0 checks — (1) `python -c "import lightgbm, shap, networkx, meteostat, pandas, sklearn; print('ok')"` prints `ok`; (2) 10/10 required directories and 20/20 required files present on disk; (3) `git log --oneline` shows two commits, `686e91b` (plan-literal first commit: PROJECT_PLAN.md + Progress.md + Proposal + .gitignore) and `a1d1a34` (scaffold + pyproject.toml + uv.lock + src/).
+- **Next:** Phase 1.0 — create `data/raw/SOURCES.md` and begin the EUROCONTROL ANS Performance manual downloads.
+- **Notes / blockers:** `N_AIRPORTS` locked at 40 (plan default, user-confirmed). Two-commit split chosen over one bundled commit so commit 1 matches §0.3 word-for-word now that the plan was updated to make it local-only and to include `Progress.md` in the first commit. uv installed 126 packages (SHAP pulls in scipy/numba transitively — expected).
+
 ### 2026-04-13 — Phase 0.0 — Project plan and progress log created
 
 - **Status:** done
