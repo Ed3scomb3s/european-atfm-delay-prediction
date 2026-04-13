@@ -1,0 +1,6 @@
+data/raw/
+data/interim/
+models/
+.venv/
+__pycache__/
+*.ipynb_checkpoints
