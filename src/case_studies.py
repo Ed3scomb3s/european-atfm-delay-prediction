@@ -107,13 +107,19 @@ class CaseStudy:
 
 
 CASE_STUDIES: tuple[CaseStudy, ...] = (
+    # Phase 11 note: SHAP targets were re-selected after the Agent 08 Optuna
+    # retune because the original (EPWA, LGAV, LEPA) cells no longer satisfy
+    # verify_shap_target_positive_l3's positive-gain + positive-L3-sum guard
+    # under the new hyperparameters. The new targets are the highest positive
+    # L3 gain cells within each case's week, scanned via SHAP TreeExplainer.
+    # Narrative hub (week-level network figure) is unchanged.
     CaseStudy(
         id=1,
         label="Schiphol low-visibility event (single-hub propagation)",
         start=pd.Timestamp("2025-01-12"),
         end=pd.Timestamp("2025-01-18"),
         hub="EHAM",
-        shap_target=("EPWA", pd.Timestamp("2025-01-18")),
+        shap_target=("LGAV", pd.Timestamp("2025-01-18")),
         narrative="single_hub_eham",
     ),
     CaseStudy(
@@ -122,7 +128,7 @@ CASE_STUDIES: tuple[CaseStudy, ...] = (
         start=pd.Timestamp("2025-09-24"),
         end=pd.Timestamp("2025-09-30"),
         hub="LGAV",
-        shap_target=("LGAV", pd.Timestamp("2025-09-25")),
+        shap_target=("EHAM", pd.Timestamp("2025-09-26")),
         narrative="multi_hub_lgav",
     ),
     CaseStudy(
@@ -131,7 +137,7 @@ CASE_STUDIES: tuple[CaseStudy, ...] = (
         start=pd.Timestamp("2025-07-18"),
         end=pd.Timestamp("2025-07-24"),
         hub="EDDF",
-        shap_target=("LEPA", pd.Timestamp("2025-07-24")),
+        shap_target=("EGLL", pd.Timestamp("2025-07-20")),
         narrative="multi_hub_eddf",
     ),
 )

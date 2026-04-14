@@ -54,6 +54,13 @@ FEATURES: list[str] = list(COLUMN_RENAMES.values())
 MIN_COMPLETENESS = 0.80
 MAX_FILL_GAP = 5
 
+# Phase 11 sprint (Agent 02 / Agent 04). Hub set is hard-coded — not
+# data-fitted — so no leakage. Used only to compute the wind × hub interaction;
+# the scratch is_hub column is not persisted.
+HUB_AIRPORTS = frozenset(
+    {"EHAM", "EDDF", "EGLL", "LFPG", "LEBL", "LEMD", "EDDM", "LIRF", "EGKK", "LTFM"}
+)
+
 
 def load_raw_airport(icao: str) -> pd.DataFrame:
     path = METEOSTAT_DIR / f"{icao}.parquet"
@@ -183,7 +190,26 @@ def main() -> int:
     print("[check] regression: Madrid Aug > Helsinki Aug")
     verify_madrid_vs_helsinki(filled)
 
-    out_cols = ["airport", "date", *FEATURES, "weather_imputed"]
+    # Phase 11 sprint (Agent 04). NaN in any input yields False (no-data
+    # defaults to "not severe"); comparison operators propagate NaN as False.
+    filled["severe_weather"] = (
+        (filled["wind_speed_mean_kmh"] >= 40.0)
+        | (filled["precip_mm"] >= 15.0)
+        | (filled["pressure_hpa"] <= 1000.0)
+    ).astype("int8")
+
+    # Phase 11 sprint (Agent 02). is_hub is an inline scratch value; only the
+    # interaction itself is written so the model sees no redundant signal the
+    # airport categorical already encodes.
+    hub_mask = filled["airport"].isin(HUB_AIRPORTS)
+    filled["wind_hub_interaction"] = (
+        filled["wind_speed_mean_kmh"] * hub_mask.astype("float32")
+    )
+
+    out_cols = [
+        "airport", "date", *FEATURES, "weather_imputed",
+        "severe_weather", "wind_hub_interaction",
+    ]
     out = filled[out_cols]
     out.to_parquet(OUTPUT_PARQUET, index=False)
     print(

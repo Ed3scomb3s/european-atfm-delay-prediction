@@ -65,10 +65,14 @@ FEATURES_L1 = [
     "dep_roll7_mean", "dep_roll7_std",
     "dep_roll28_mean", "dep_roll28_std",
     "dow", "month", "is_weekend", "is_holiday",
+    # Phase 11 sprint (Agent 03, Agent 02).
+    "delay_vol_ratio", "delay_roll_interaction",
 ]
 FEATURES_L2 = [
     "temp_mean_c", "precip_mm", "wind_speed_mean_kmh",
     "pressure_hpa", "humidity_pct", "weather_imputed",
+    # Phase 11 sprint (Agent 04, Agent 02).
+    "severe_weather", "wind_hub_interaction",
 ]
 FEATURES_L3 = [
     "weighted_in_degree", "weighted_out_degree", "pagerank",

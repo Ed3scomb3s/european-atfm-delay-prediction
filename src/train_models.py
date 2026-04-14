@@ -31,7 +31,7 @@ Design decisions (user-approved 2026-04-13, Phase 7 kick-off Q&A)
   * LGBM regressor: `objective='regression_l1'` + `eval_metric='l1'`  → MAE-optimal
     (y_target is 68% zeros with a long tail to 30 508 min, L2 would over-fit spikes).
   * LGBM classifier: `objective='binary'` + `eval_metric='auc'`.
-  * Ridge alpha: single-loop CV over {0.1, 1, 10, 100}. Alpha with the lowest
+  * Ridge alpha: single-loop CV over {1, 10, 100, 300, 1000, 3000, 10000}. Alpha with the lowest
     mean-fold MAE becomes best_alpha; the reported fold scores in cv_scores.csv
     are from that alpha's fits (mildly optimistic but the grid is tiny).
   * Phase 7 writes models + CV scores only. Test-set predictions are Phase 8's
@@ -93,33 +93,42 @@ N_SPLITS = 5
 
 LAYERS: tuple[str, ...] = ("L1", "L1L2", "L1L2L3")
 
-RIDGE_ALPHAS: tuple[float, ...] = (0.1, 1.0, 10.0, 100.0)
+RIDGE_ALPHAS: tuple[float, ...] = (1.0, 10.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0)
 
+# Agent 08 Optuna best (shared structural hyperparameters for regressor + classifier).
+# Agent 08 specified n_estimators=2000 as the Optuna search bound, but with the
+# lower learning rate (0.01110) one L1+L2 fold hit the cap exactly on its first
+# run — the existing early-stopping guard in verify_cv_results requires
+# best_iter < cap, so we raise the cap to 3000 to let early stopping fire on
+# every fold while keeping all other Optuna parameters unchanged.
+LGBM_N_ESTIMATORS_CAP = 3000
 LGBM_PARAMS = dict(
     objective="regression_l1",
-    n_estimators=2000,
-    learning_rate=0.03,
-    num_leaves=63,
-    min_child_samples=50,
-    subsample=0.8,
-    subsample_freq=1,
-    colsample_bytree=0.8,
-    reg_alpha=0.0,
-    reg_lambda=1.0,
+    n_estimators=LGBM_N_ESTIMATORS_CAP,
+    num_leaves=78,
+    learning_rate=0.01110,
+    max_depth=13,
+    min_child_samples=59,
+    feature_fraction=0.5547,
+    bagging_fraction=0.9865,
+    bagging_freq=2,
+    lambda_l1=7.68e-4,
+    lambda_l2=0.0193,
     random_state=SEED,
     verbose=-1,
 )
 LGBM_CLS_PARAMS = dict(
     objective="binary",
-    n_estimators=2000,
-    learning_rate=0.03,
-    num_leaves=63,
-    min_child_samples=50,
-    subsample=0.8,
-    subsample_freq=1,
-    colsample_bytree=0.8,
-    reg_alpha=0.0,
-    reg_lambda=1.0,
+    n_estimators=LGBM_N_ESTIMATORS_CAP,
+    num_leaves=78,
+    learning_rate=0.01110,
+    max_depth=13,
+    min_child_samples=59,
+    feature_fraction=0.5547,
+    bagging_fraction=0.9865,
+    bagging_freq=2,
+    lambda_l1=7.68e-4,
+    lambda_l2=0.0193,
     random_state=SEED,
     verbose=-1,
 )

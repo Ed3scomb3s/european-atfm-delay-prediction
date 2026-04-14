@@ -2,6 +2,7 @@ data/raw/*
 !data/raw/SOURCES.md
 data/interim/
 data/processed/
+data/tmp/
 models/
 .venv/
 __pycache__/

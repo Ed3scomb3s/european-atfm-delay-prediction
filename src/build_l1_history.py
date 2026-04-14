@@ -208,6 +208,11 @@ def add_lag_rolling_target(df: pd.DataFrame) -> pd.DataFrame:
         df[f"{prefix}_roll28_mean"] = g.transform(lambda s: s.shift(1).rolling(28).mean())
         df[f"{prefix}_roll28_std"]  = g.transform(lambda s: s.shift(1).rolling(28).std())
 
+    # Phase 11 sprint (Agent 03, Agent 02): derived interactions on the already
+    # leak-safe shifted rolling stats.
+    df["delay_vol_ratio"] = df["delay_roll7_std"] / (df["delay_roll7_mean"] + 1.0)
+    df["delay_roll_interaction"] = df["delay_roll7_mean"] * df["delay_roll28_mean"]
+
     df["y_target"] = df.groupby("airport", group_keys=False)["y"].shift(-1)
     return df
 
