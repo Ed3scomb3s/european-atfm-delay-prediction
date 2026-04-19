@@ -102,8 +102,7 @@ RIDGE_ALPHAS: tuple[float, ...] = (1.0, 10.0, 100.0, 300.0, 1000.0, 3000.0, 1000
 # best_iter < cap, so we raise the cap to 3000 to let early stopping fire on
 # every fold while keeping all other Optuna parameters unchanged.
 LGBM_N_ESTIMATORS_CAP = 3000
-LGBM_PARAMS = dict(
-    objective="regression_l1",
+_LGBM_SHARED = dict(
     n_estimators=LGBM_N_ESTIMATORS_CAP,
     num_leaves=78,
     learning_rate=0.01110,
@@ -117,21 +116,8 @@ LGBM_PARAMS = dict(
     random_state=SEED,
     verbose=-1,
 )
-LGBM_CLS_PARAMS = dict(
-    objective="binary",
-    n_estimators=LGBM_N_ESTIMATORS_CAP,
-    num_leaves=78,
-    learning_rate=0.01110,
-    max_depth=13,
-    min_child_samples=59,
-    feature_fraction=0.5547,
-    bagging_fraction=0.9865,
-    bagging_freq=2,
-    lambda_l1=7.68e-4,
-    lambda_l2=0.0193,
-    random_state=SEED,
-    verbose=-1,
-)
+LGBM_PARAMS = dict(_LGBM_SHARED, objective="regression_l1")
+LGBM_CLS_PARAMS = dict(_LGBM_SHARED, objective="binary")
 EARLY_STOPPING_ROUNDS = 100
 N_ESTIMATORS_CAP = LGBM_PARAMS["n_estimators"]
 
